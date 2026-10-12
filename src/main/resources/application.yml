@@ -1,0 +1,66 @@
+# ===========================================
+# T+调拨单数据同步对接程序配置文件
+# 所有标注【占位】的值需要替换为真实信息后才能正常运行
+# ===========================================
+
+server:
+  port: 8090
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+# ---- H2内嵌数据库配置 ----
+# 数据存储在本地文件,重启不丢失
+# 访问H2控制台: http://localhost:8090/h2-console (JDBC URL: jdbc:h2:file:./data/tplus)
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/tplus;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ''
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  h2:
+    console:
+      enabled: true
+
+# ---- 畅捷通T+cloud开放平台配置 ----
+tplus:
+  api:
+    base-url: https://openapi.chanjet.com        # T+开放平台基础地址(已填好)
+
+    # ---- 应用凭证(在T+开放平台注册应用时获取) ----
+    app-key: 9T4objfU
+    app-secret: 2369BFF87B351A15143371ADF27CD793
+    book-id: '1242221386478170'
+
+    # ---- 自建应用证书配置(管理员授权后获取) ----
+    # certificate: 管理员授权后获取的加密证书，用于调用generateToken接口
+    certificate: 'OXYwHSWAc22UPHxfIUM0SSHPIjOKssMKyECZZEYtDu7ubEbcKvDGNHkmGagM2GrS3qPfnBdtygydt9nNsv3cpKuh/DxDywljHbo9v0hwkP8uxaiIVVDdRXeuemuSWxDhXY8YmXU/D/utI+i4Ymlz8oKeWB9rXtxN4u3RjL0ZHRgHL1VllQAZ6t7vgGFURG9v'
+
+    # message-secret: 16位字符串，在T+开放平台「消息与事件」中配置
+    message-secret: 1234567890123456
+
+    # ---- 调拨单业务参数 ----
+    transfer:
+      # 业务类型编码: 26=同价调拨(不传单价,自动取成本), 27=异价调拨(需传单价)
+      busi-type-code: '26'
+      # 调出仓库编码(02=分割车间)
+      out-warehouse-code: '02'
+      # 调入仓库编码(03=冻库)
+      in-warehouse-code: '03'
+
+  jackson:
+    serialization:
+      indent-output: true
+
+logging:
+  level:
+    com.tplus.integration: debug

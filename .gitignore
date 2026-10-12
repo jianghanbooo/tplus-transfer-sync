@@ -1,0 +1,25 @@
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Maven
+target/
+*.jar
+
+# 日志
+logs/
+*.log
+
+# H2数据库
+data/
+*.mv.db
+*.trace.db
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 部署包中的NSSM和JAR不传
+部署包/integration-1.0.0.jar
+部署包/nssm/
