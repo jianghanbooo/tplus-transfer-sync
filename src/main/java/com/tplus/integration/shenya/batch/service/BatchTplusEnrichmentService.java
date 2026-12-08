@@ -400,6 +400,11 @@ public class BatchTplusEnrichmentService {
         ShenyaProperties.Batch config = properties.getBatch();
         activeSource = "进货单";
         Map<String, List<TradePair>> whiteBarPurchases = new HashMap<String, List<TradePair>>();
+        // 先固化称重车牌: 进货单取数会改写 data.plateNo，后续同类明细行仍需用原始称重车牌匹配
+        Map<String, String> weighingPlates = new HashMap<String, String>();
+        for (Map.Entry<String, BatchData> entry : byBatch.entrySet()) {
+            weighingPlates.put(entry.getKey(), entry.getValue().getPlateNo());
+        }
         try {
             Set<String> idSet = new LinkedHashSet<String>();
             for (LocalDate[] range : ranges) {
@@ -482,7 +487,7 @@ public class BatchTplusEnrichmentService {
                         data.setOrigin(origin);
                     }
                     if (!isEmpty(plate)) {
-                        data.setPlateNo(plate);
+                        data.setPlateNo(resolvePurchasePlate(weighingPlates.get(batchNo), plate));
                     }
                     if (mileage != null) {
                         data.setMileage(mileage);
@@ -498,6 +503,61 @@ public class BatchTplusEnrichmentService {
             markNote(byBatch, "进货单取数失败: " + brief(e));
         }
         return whiteBarPurchases;
+    }
+
+    /** 进货单表头车牌的分隔符: 一张进货单可能录多个批次，车牌以"、"等分隔 */
+    private static final String[] PLATE_SEPARATORS =
+            {"、", "，", ",", "；", ";", "/", "|", "\n", "\r", "\t", " "};
+
+    /**
+     * 进货单表头车牌可能是多个，形如 "渝DX2162、渝AR5Z69"。
+     * 规则: 称重车牌能在表头车牌中匹配到 -> 取匹配到的那个；匹配不上或表头为空 -> 以进货单为准。
+     */
+    static String resolvePurchasePlate(String weighingPlate, String headerPlate) {
+        String header = headerPlate == null ? "" : headerPlate.trim();
+        if (header.isEmpty()) {
+            return weighingPlate;
+        }
+        String weigh = weighingPlate == null ? "" : weighingPlate.trim();
+        if (weigh.isEmpty()) {
+            return header;
+        }
+        String weighKey = plateKey(weigh);
+        for (String part : splitPlates(header)) {
+            if (plateKey(part).equals(weighKey)) {
+                return part;
+            }
+        }
+        return header;
+    }
+
+    private static List<String> splitPlates(String value) {
+        List<String> parts = new ArrayList<String>();
+        if (value == null) {
+            return parts;
+        }
+        String normalized = value;
+        for (String separator : PLATE_SEPARATORS) {
+            normalized = normalized.replace(separator, ",");
+        }
+        for (String part : normalized.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                parts.add(trimmed);
+            }
+        }
+        return parts;
+    }
+
+    private static String plateKey(String value) {
+        StringBuilder sb = new StringBuilder();
+        for (char c : (value == null ? "" : value).toCharArray()) {
+            if (Character.isWhitespace(c)) {
+                continue;
+            }
+            sb.append(Character.toUpperCase(c));
+        }
+        return sb.toString();
     }
 
     /**
