@@ -37,6 +37,17 @@ public class TplusTransferClient {
     private final TplusApiProperties properties;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /** 盛亚模块OpenAPI调用专用: 带超时, 避免T+无响应时请求线程被长时间占用(不影响调拨单流程) */
+    private final RestTemplate openApiRestTemplate = buildOpenApiRestTemplate();
+
+    private static RestTemplate buildOpenApiRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10000);
+        factory.setReadTimeout(60000);
+        return new RestTemplate(factory);
+    }
+
     /** 缓存的accessToken(即openToken) */
     private volatile String accessToken;
 
@@ -290,6 +301,41 @@ public class TplusTransferClient {
                     request.getDto() != null ? request.getDto().getExternalCode() : null,
                     e.getMessage(), e);
             return false;
+        }
+    }
+
+    /**
+     * 调用任意T+ POST接口，返回解析后的JSON
+     * <p>
+     * 复用现有Token与公共请求头，供批次毛利模块的查询/保存接口使用。
+     * </p>
+     *
+     * @param path 接口路径，如 /tplus/api/v2/VoucherAPIService/Save
+     * @param body 请求体，可为Map或任意可序列化对象
+     * @return 响应JSON
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> postJson(String path, Object body) {
+        String url = path.startsWith("http") ? path : properties.getBaseUrl() + path;
+        HttpHeaders headers = buildCommonHeaders();
+
+        try {
+            HttpEntity<Object> request = new HttpEntity<>(body, headers);
+            ResponseEntity<String> response = openApiRestTemplate.postForEntity(url, request, String.class);
+            String responseBody = response.getBody();
+            if (responseBody == null || responseBody.trim().isEmpty()) {
+                throw new RuntimeException("T+接口无响应内容: " + path);
+            }
+            log.debug("T+接口 {} 返回: {}", path, responseBody);
+            return objectMapper.readValue(responseBody, Map.class);
+        } catch (org.springframework.web.client.HttpStatusCodeException e) {
+            log.error("T+接口HTTP异常: path={}, status={}, body={}",
+                    path, e.getRawStatusCode(), e.getResponseBodyAsString());
+            throw new RuntimeException("T+接口HTTP " + e.getRawStatusCode()
+                    + ": " + e.getResponseBodyAsString(), e);
+        } catch (Exception e) {
+            log.error("调用T+接口异常: path={}, error={}", path, e.getMessage());
+            throw new RuntimeException("调用T+接口异常: " + e.getMessage(), e);
         }
     }
 

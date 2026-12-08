@@ -30,6 +30,14 @@ spring:
   h2:
     console:
       enabled: true
+      settings:
+        # 允许非本机访问H2控制台(远程排查数据用)
+        web-allow-others: true
+  jackson:
+    # 时间统一按北京时间序列化，避免服务器时区不同导致日期错位
+    time-zone: GMT+8
+    serialization:
+      write-dates-as-timestamps: false
 
 # ---- 畅捷通T+cloud开放平台配置 ----
 tplus:
@@ -61,6 +69,91 @@ tplus:
     serialization:
       indent-output: true
 
+# ---- 盛亚批次毛利模块配置 ----
+shenya:
+  weighbridge:
+    # 采集器上传签名密钥，必须与采集器 config/collector.properties 中的 upload.secret 完全一致
+    # 【生产环境请改成自己的随机字符串，改完后两端同时修改并重启】
+    upload-secret: 'sy-wb-2026-Kq7Lm3Np9Rt2Xv5B'
+    # 签名校验开关(生产环境必须为 true)
+    auth-enabled: true
+    # 允许的请求时间偏差(秒)
+    max-clock-skew-seconds: 300
+    # 防重放nonce缓存时长(分钟)
+    nonce-cache-minutes: 10
+    # /shenya/report/check 缺数检查口令
+    debug-token: 'sy-check-8090'
+  report:
+    # 生成日报时回看天数(补晚到的销售/入库数据)
+    lookback-days: 7
+
+  # ---- 批次单(TOP自定义单据 TOPVchPCC)生成配置 ----
+  batch:
+    # 定时任务: 每天10:00扫描未推送批号，满足“进货头数=销货头数+调拨头数”才生成
+    enabled: true
+    # 验证T+字段映射前保持false; 确认预览正确后再改为true才会自动写T+
+    auto-push: false
+    # 定时表达式: 每天10:00
+    cron: '0 0 10 * * ?'
+    # 统计窗口起点小时: 取前一天10:00之后 ~ 当天10:00(含)
+    window-start-hour: 10
+    # T+自定义单据类型编码与DTO类名(表头/明细)
+    voucher-type-code: 'TOPVchPCC'
+    header-dto-class: 'PCMLDTO'
+    detail-dto-class: 'PCMLZDYMX1DTO'
+    detail-list-key: 'PCMLZDYMX1DTOs'
+    # 白条存货名称关键字
+    white-bar-keywords: '白条'
+    # 白条销售额只统计这些仓库(名称包含即可)，多个逗号分隔；用于排除门店/零售仓
+    white-bar-include-warehouses: '屠宰车间'
+    # 外部单据号前缀: SYPC-批号-yyyyMMdd
+    external-code-prefix: 'SYPC'
+    page-size: 500
+    # 单个查询最多翻页数；重复页会被自动识别并停止
+    max-pages: 60
+    # T+取数结果缓存分钟数: 预览→补录→推送复用同一次取数，refresh=yes 强制重查
+    enrich-cache-minutes: 30
+    # 每类单据最多逐单拉详情的数量，防止T+调用量失控
+    max-detail-fetches: 50
+    # 单次批次取数总时间预算(秒)，超时停止剩余查询，避免接口长时间挂起
+    lookup-time-budget-seconds: 180
+    # 批号驱动T+检索窗口(批号年月前后扩展天数，按单据类型分别设置)
+    # 进货单: 批次月前31天~后7天
+    purchase-lookup-days-before: 31
+    purchase-lookup-days-after: 7
+    # 产成品入库: 批次月前7天~后31天
+    product-lookup-days-before: 7
+    product-lookup-days-after: 31
+    # 销货单: 批次月前3天~后14天(销货量极大，窗口必须短)
+    sale-lookup-days-before: 3
+    sale-lookup-days-after: 14
+    # 调拨单: 批次月前后扩展天数
+    transfer-lookup-days-before: 0
+    transfer-lookup-days-after: 31
+    # 定时任务: 回看天数内、按最近称重倒序，单次最多检查的批次数
+    completion-lookback-days: 365
+    completion-max-batches: 20
+    # 按单个批号推送/预览时，销货/调拨检索窗口末端延伸到今天，最多回看的天数(覆盖跨月后才卖完的批次)
+    single-batch-lookup-max-days: 120
+    # 调拨单接口(批次完成判断: 进货头数 = 销货头数 + 调拨头数)
+    transfer-list-path: '/tplus/api/v2/TransVoucherOpenApi/FindVoucherList'
+    transfer-dto-path: '/tplus/api/v2/TransVoucherOpenApi/GetVoucherDTO'
+    transfer-root: 'TransVoucher'
+    transfer-list-detail-prefix: 'TransVoucher.TransDetails'
+    transfer-detail-key: 'TransDetails'
+    # 进货单明细排除的存货关键字(只统计生猪购进; 白条肉等分割品采购不计入购进重量)
+    purchase-exclude-inventory-keywords: '白条'
+    # 进货单表头自定义项(已按真实单据核对: nvc1=车牌, nvc2=始发地, nvc3=公里数)
+    origin-property-key: 'priuserdefnvc2'
+    mileage-property-key: 'priuserdefnvc3'
+    plate-property-key: 'priuserdefnvc1'
+    # 明细自定义项里的头数; 头数已能从单位(kg/头)解析, 留空即可
+    heads-property-key: ''
+    # 销货/调拨单按公斤记, 头数在明细自定义项"私有数值自定义项1"; 实测键=priuserdefdecm1
+    sale-heads-property-key: 'priuserdefdecm1'
+    transfer-heads-property-key: 'priuserdefdecm1'
+
 logging:
   level:
-    com.tplus.integration: debug
+    # 正常只看每批一行汇总表；排查问题时改成 debug 才输出各接口逐行取数日志
+    com.tplus.integration: info

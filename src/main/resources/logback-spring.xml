@@ -75,6 +75,19 @@
         </encoder>
     </appender>
 
+    <!-- 盛亚批次毛利模块日志 -->
+    <appender name="FILE_SHENYA" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/shenya-all.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/shenya-all-%d{yyyy-MM-dd}.log</fileNamePattern>
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
     <!-- 接收接口的日志单独输出 -->
     <logger name="com.tplus.integration.controller.ReceiveController" level="DEBUG" additivity="false">
         <appender-ref ref="FILE_RECEIVE"/>
@@ -90,6 +103,13 @@
     <!-- T+客户端的日志 -->
     <logger name="com.tplus.integration.client.TplusTransferClient" level="DEBUG" additivity="false">
         <appender-ref ref="FILE_SYNC"/>
+        <appender-ref ref="CONSOLE"/>
+    </logger>
+
+    <!-- 盛亚批次毛利模块: 称重接收、缺数检查、报表生成 -->
+    <logger name="com.tplus.integration.shenya" level="DEBUG" additivity="false">
+        <appender-ref ref="FILE_SHENYA"/>
+        <appender-ref ref="FILE_ERROR"/>
         <appender-ref ref="CONSOLE"/>
     </logger>
 

@@ -23,3 +23,14 @@ Thumbs.db
 # 部署包中的NSSM和JAR不传
 部署包/integration-1.0.0.jar
 部署包/nssm/
+
+# 大体积交付物/构建产物（不入库）
+*.zip
+jre-*.zip
+shenya-collector/
+盛亚称重数据采集器-v1.0.0/
+盛亚称重数据采集器-v1.0.0.zip
+部署包/recovered-source/
+部署包/.jar-recovery-tools/
+部署包/integration-1.0.0.jar.bak-*
+
