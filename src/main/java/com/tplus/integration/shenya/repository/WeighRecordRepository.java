@@ -2,7 +2,9 @@ package com.tplus.integration.shenya.repository;
 
 import com.tplus.integration.shenya.entity.WeighRecord;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -54,6 +56,12 @@ public interface WeighRecordRepository extends JpaRepository<WeighRecord, String
             + " from WeighRecord w where w.batchNo is not null and w.batchNo <> ''"
             + " group by w.batchNo order by max(w.weighTime) desc")
     List<Object[]> summarizeByBatch();
+
+    /** 按批号删除该批次全部称重记录(用于清除进货单找不到的错号批次) */
+    @Modifying
+    @Transactional
+    @Query("delete from WeighRecord w where w.batchNo = ?1")
+    int deleteByBatchNo(String batchNo);
 
     long countByBatchNo(String batchNo);
 }

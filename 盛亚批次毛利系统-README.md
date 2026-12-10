@@ -419,6 +419,9 @@ shenya:
     transfer-lookup-days-after: 31   # 调拨单: 往后
     completion-lookback-days: 365    # 定时任务回看天数(按最近称重修选候选批号)
     completion-max-batches: 20       # 单次最多检查的批号数
+    # 称重批号在T+进货单找不到时自动清除称重数据(防止错号长期占用待检池)
+    orphan-cleanup-enabled: true
+    orphan-cleanup-grace-days: 1     # 入库满1天(24h)仍无进货单匹配才清除；取数失败当轮不清理
     # 调拨单接口(批次完成判断: 进货头数 = 销货头数 + 调拨头数)
     transfer-list-path: '/tplus/api/v2/TransVoucherOpenApi/FindVoucherList'
     transfer-dto-path: '/tplus/api/v2/TransVoucherOpenApi/GetVoucherDTO'
@@ -459,6 +462,7 @@ shenya:
    确认返回体根节点 `TransVoucher`、明细 `TransDetails` 与代码默认一致；不一致时改 `transfer-root` / `transfer-list-detail-prefix` / `transfer-detail-key`，
    再用 `what=transferdto&voucherId=单据ID` 核对明细头数字段。若调拨接口不通，批次会一直判“未完成”（不会误推）。
 5. **开启自动推送**：T+ 里确认单据字段无误后，把 `auto-push` 改为 `true`。
+6. **规范批号录入（重要）**：称重系统录入的批号必须与 T+ 进货单批号完全一致；进货单需在称重入库后 1 天内录入。否则该批号在 T+ 进货单找不到、入库满 1 天后会被定时任务自动清除（日志 WARN 可见）。
 
 ### 替换服务器 jar 的步骤
 
@@ -514,6 +518,14 @@ src/main/java/com/tplus/integration/shenya/
 ```
 
 ## 更新记录
+
+### v1.13.9 - 2026-12-08 - 进货单找不到的称重批号自动清除
+
+- 定时任务每轮检查时，若某批号在 T+ 进货单**确认未匹配到**，且其称重记录入库已满 1 天（24 小时），则自动清除该批号的全部称重数据，避免录错批号长期占用待检池、浪费 T+ 调用
+- 安全保护：进货单取数失败/超时间预算（`purchaseReliable=false`）时本轮不清理，避免把"没查到"误当"不存在"而误删
+- 清除前按批号打 WARN 日志（记录数、车牌、净重合计、过磅区间、最后入库时间），便于核对与重录
+- 配置：`orphan-cleanup-enabled`（默认 true）、`orphan-cleanup-grace-days`（默认 1）
+- **重要**：称重批号必须严格按 T+ 进货单录入；进货单需在入库后 1 天内录入（且落在进货检索窗口内），否则该批称重数据会被清除，需重录并补录进货单
 
 ### v1.13.8 - 2026-12-08 - 多车牌进货单按称重车牌匹配
 

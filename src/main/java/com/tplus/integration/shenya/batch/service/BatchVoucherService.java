@@ -148,6 +148,8 @@ public class BatchVoucherService {
                 ? BigDecimal.ZERO : data.getTransferHeads();
 
         row.setPurchaseHeads(purchaseHeads);
+        row.setPurchaseMatched(data.isPurchaseMatched());
+        row.setPurchaseReliable(data.isPurchaseReliable());
         row.setSaleHeads(data.getSaleHeads());
         row.setTransferHeads(data.getTransferHeads());
 

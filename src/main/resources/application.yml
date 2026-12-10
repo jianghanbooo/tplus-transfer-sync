@@ -133,6 +133,10 @@ shenya:
     # 定时任务: 回看天数内、按最近称重倒序，单次最多检查的批次数
     completion-lookback-days: 365
     completion-max-batches: 20
+    # 称重批号在T+进货单找不到时，自动清除其称重数据(防止录错批号长期占用待检池)
+    # 宽限天数: 称重记录入库超过该天数仍无进货单匹配才清除；取数失败/超预算时本轮不清理
+    orphan-cleanup-enabled: true
+    orphan-cleanup-grace-days: 1
     # 按单个批号推送/预览时，销货/调拨检索窗口末端延伸到今天，最多回看的天数(覆盖跨月后才卖完的批次)
     single-batch-lookup-max-days: 120
     # 调拨单接口(批次完成判断: 进货头数 = 销货头数 + 调拨头数)

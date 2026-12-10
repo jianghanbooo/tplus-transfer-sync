@@ -34,6 +34,12 @@ public class BatchRow {
     /** 进货单头数 */
     private BigDecimal purchaseHeads;
 
+    /** 是否在进货单明细中匹配到该批号(用于清理无进货单的称重数据) */
+    private Boolean purchaseMatched;
+
+    /** 进货单取数是否可靠(取数失败时不做清理) */
+    private Boolean purchaseReliable;
+
     /** 销货单头数 */
     private BigDecimal saleHeads;
 

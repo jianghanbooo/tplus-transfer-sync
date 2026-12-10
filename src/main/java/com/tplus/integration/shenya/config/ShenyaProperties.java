@@ -131,6 +131,12 @@ public class ShenyaProperties {
         /** 定时任务回看天数: 只检查最近N天有过称重记录的批次 */
         private int completionLookbackDays = 365;
 
+        /** 称重批号在进货单找不到时，是否自动清除其称重数据(防止错号长期占用待检池) */
+        private boolean orphanCleanupEnabled = true;
+
+        /** 进货单晚录宽限天数: 称重记录入库超过该天数仍无进货单匹配，则清除该批号称重数据 */
+        private int orphanCleanupGraceDays = 1;
+
         /** 按单个批号推送/预览时，销货/调拨检索窗口最多回看天数(窗口末端默认延伸到今天，覆盖跨月后才卖完的批次) */
         private int singleBatchLookupMaxDays = 120;
 

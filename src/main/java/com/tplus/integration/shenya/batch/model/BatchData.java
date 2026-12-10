@@ -55,6 +55,12 @@ public class BatchData {
     /** 调拨单取数是否完整(接口失败/翻页截断/明细无批号时为 false) */
     private boolean transferReliable;
 
+    /** 进货单明细中是否匹配到该批号(用于清理无进货单的称重数据) */
+    private boolean purchaseMatched;
+
+    /** 进货单取数是否可靠(接口失败/超时预算时为 false，不能据此清除称重数据) */
+    private boolean purchaseReliable = true;
+
     /** 诊断: 销货明细中命中该批号的行数(用于区分"窗口无行"与"有行但单位非头") */
     private int saleMatchedRows;
 

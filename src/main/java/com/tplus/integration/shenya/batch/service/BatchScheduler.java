@@ -4,12 +4,14 @@ import com.tplus.integration.shenya.batch.model.BatchPushResult;
 import com.tplus.integration.shenya.batch.model.BatchRow;
 import com.tplus.integration.shenya.batch.repository.BatchPushLogRepository;
 import com.tplus.integration.shenya.config.ShenyaProperties;
+import com.tplus.integration.shenya.entity.WeighRecord;
 import com.tplus.integration.shenya.repository.WeighRecordRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -98,6 +100,8 @@ public class BatchScheduler {
             }
             log.info("本轮完成 {}/{}，逐批明细见上方汇总表", completed.size(), rows.size());
 
+            cleanupOrphans(rows, config);
+
             if (config.isAutoPush() && !completed.isEmpty()) {
                 BatchPushResult result = voucherService.pushRows(completed, today, false);
                 log.info("批次单自动推送完成: 总数={}, 成功={}, 失败={}, 跳过={}",
@@ -138,6 +142,71 @@ public class BatchScheduler {
             result.add(pending.get((start + i) % pending.size()));
         }
         return result;
+    }
+
+    /**
+     * 清除"进货单里找不到"的称重数据:
+     * 进货单取数可靠且确认未匹配到该批号，且称重记录入库已满宽限天数 -> 删除该批号全部称重记录。
+     * 取数失败/超预算(purchaseReliable=false)时本轮不清理，避免误删。
+     */
+    private void cleanupOrphans(List<BatchRow> rows, ShenyaProperties.Batch config) {
+        if (!config.isOrphanCleanupEnabled()) {
+            return;
+        }
+        int graceDays = Math.max(1, config.getOrphanCleanupGraceDays());
+        LocalDateTime threshold = LocalDateTime.now().minusDays(graceDays);
+        List<String> removed = new ArrayList<String>();
+        for (BatchRow row : rows) {
+            if (!Boolean.TRUE.equals(row.getPurchaseReliable())
+                    || Boolean.TRUE.equals(row.getPurchaseMatched())) {
+                continue;
+            }
+            String batchNo = row.getBatchNo();
+            if (batchNo == null || batchNo.trim().isEmpty()) {
+                continue;
+            }
+            List<WeighRecord> records = weighRecordRepository.findByBatchNoOrderByWeighTimeAsc(batchNo);
+            if (records.isEmpty()) {
+                continue;
+            }
+            LocalDateTime latestReceived = null;
+            LocalDateTime firstWeigh = null;
+            LocalDateTime lastWeigh = null;
+            BigDecimal netWeight = BigDecimal.ZERO;
+            String plateNo = null;
+            for (WeighRecord record : records) {
+                LocalDateTime received = record.getReceivedAt() != null
+                        ? record.getReceivedAt() : record.getWeighTime();
+                if (received != null && (latestReceived == null || received.isAfter(latestReceived))) {
+                    latestReceived = received;
+                }
+                if (record.getWeighTime() != null) {
+                    if (firstWeigh == null || record.getWeighTime().isBefore(firstWeigh)) {
+                        firstWeigh = record.getWeighTime();
+                    }
+                    if (lastWeigh == null || record.getWeighTime().isAfter(lastWeigh)) {
+                        lastWeigh = record.getWeighTime();
+                    }
+                }
+                if (record.getNetWeight() != null) {
+                    netWeight = netWeight.add(record.getNetWeight());
+                }
+                if (record.getPlateNo() != null && !record.getPlateNo().trim().isEmpty()) {
+                    plateNo = record.getPlateNo().trim();
+                }
+            }
+            if (latestReceived == null || !latestReceived.isBefore(threshold)) {
+                continue;
+            }
+            log.warn("清除进货单找不到的称重批号: 批号={}, 记录数={}, 车牌={}, 净重={}, 过磅={}~{}, 最后入库={}",
+                    batchNo, records.size(), plateNo, netWeight, firstWeigh, lastWeigh, latestReceived);
+            weighRecordRepository.deleteByBatchNo(batchNo);
+            removed.add(batchNo);
+        }
+        if (!removed.isEmpty()) {
+            log.warn("本轮清除无进货单匹配的称重批号 {} 个: {}（请核对是否批号录错，重录后需重新补进货单）",
+                    removed.size(), removed);
+        }
     }
 
     private static LocalDateTime toDateTime(Object value) {

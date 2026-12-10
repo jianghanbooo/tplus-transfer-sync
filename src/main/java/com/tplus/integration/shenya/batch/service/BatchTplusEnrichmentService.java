@@ -212,6 +212,8 @@ public class BatchTplusEnrichmentService {
             snap.transferHeads = data.getTransferHeads();
             snap.saleHeadsReliable = data.isSaleHeadsReliable();
             snap.transferReliable = data.isTransferReliable();
+            snap.purchaseMatched = data.isPurchaseMatched();
+            snap.purchaseReliable = data.isPurchaseReliable();
             snap.purchaseWeight = data.getPurchaseWeight();
             snap.purchasePrice = data.getPurchasePrice();
             snap.finishedWeight = data.getFinishedWeight();
@@ -252,6 +254,8 @@ public class BatchTplusEnrichmentService {
             }
             data.setSaleHeadsReliable(snap.saleHeadsReliable);
             data.setTransferReliable(snap.transferReliable);
+            data.setPurchaseMatched(snap.purchaseMatched);
+            data.setPurchaseReliable(snap.purchaseReliable);
             if (snap.purchaseWeight != null) {
                 data.setPurchaseWeight(snap.purchaseWeight);
             }
@@ -295,6 +299,8 @@ public class BatchTplusEnrichmentService {
         BigDecimal transferHeads;
         boolean saleHeadsReliable;
         boolean transferReliable;
+        boolean purchaseMatched;
+        boolean purchaseReliable;
         BigDecimal purchaseWeight;
         BigDecimal purchasePrice;
         BigDecimal finishedWeight;
@@ -405,22 +411,33 @@ public class BatchTplusEnrichmentService {
         for (Map.Entry<String, BatchData> entry : byBatch.entrySet()) {
             weighingPlates.put(entry.getKey(), entry.getValue().getPlateNo());
         }
+        // 取数失败/超预算时不能据此认为"进货单没有该批号"，避免误删称重数据
+        boolean reliable = true;
         try {
             Set<String> idSet = new LinkedHashSet<String>();
             for (LocalDate[] range : ranges) {
                 if (overBudget()) {
+                    reliable = false;
                     break;
                 }
                 idSet.addAll(findVoucherIds(config.getPurchaseListPath(), "PurchaseArrival",
                         "PurchaseArrival.Details", wanted, range[0], range[1]));
             }
-            List<String> ids = new ArrayList<String>(idSet);
-            log.debug("T+进货单查询: 窗口数={}, 单据数={}", ranges.size(), ids.size());
-            ids = limitDetailFetches(ids, "进货单");
+            List<String> allIds = new ArrayList<String>(idSet);
+            log.debug("T+进货单查询: 窗口数={}, 单据数={}", ranges.size(), allIds.size());
+            List<String> ids = limitDetailFetches(allIds, "进货单");
+            if (ids.size() < allIds.size() || lastTruncated) {
+                // 详情未取全时无法确认"进货单没有该批号"，禁止本轮清理
+                reliable = false;
+                log.warn("T+进货单详情未取全(共{}张/仅取{}张)，本轮不清理无进货单批号",
+                        allIds.size(), ids.size());
+            }
 
             Set<String> excludeKeywords = splitKeywords(config.getPurchaseExcludeInventoryKeywords());
+            int dtoFailures = 0;
             for (String id : ids) {
                 if (overBudget()) {
+                    reliable = false;
                     log.warn("T+进货单取数超出时间预算{}s，剩余{}张不再拉详情",
                             config.getLookupTimeBudgetSeconds(), ids.size() - activeDetailFetches);
                     break;
@@ -428,6 +445,7 @@ public class BatchTplusEnrichmentService {
                 activeDetailFetches++;
                 Map<String, Object> dto = getVoucherDto(config.getPurchaseDtoPath(), id);
                 if (dto == null) {
+                    dtoFailures++;
                     continue;
                 }
                 String voucherDate = first10(str(dto.get("VoucherDate")));
@@ -466,6 +484,7 @@ public class BatchTplusEnrichmentService {
                     if (data == null) {
                         continue;
                     }
+                    data.setPurchaseMatched(true);
 
                     LineQty qty = parsePurchaseQuantity(detail, config.getHeadsPropertyKey());
                     if (qty.heads != null) {
@@ -498,9 +517,17 @@ public class BatchTplusEnrichmentService {
                     }
                 }
             }
+            if (dtoFailures > 0) {
+                reliable = false;
+                log.warn("T+进货单有{}张详情为空，本轮不清理无进货单批号", dtoFailures);
+            }
         } catch (Exception e) {
+            reliable = false;
             log.warn("T+进货单取数失败，批次预览将缺少供应商/购进数据: {}", e.getMessage());
             markNote(byBatch, "进货单取数失败: " + brief(e));
+        }
+        for (BatchData data : byBatch.values()) {
+            data.setPurchaseReliable(reliable);
         }
         return whiteBarPurchases;
     }
